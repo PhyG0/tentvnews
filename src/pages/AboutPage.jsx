@@ -1,4 +1,5 @@
 import { Github, Twitter, Linkedin, Facebook, Instagram, Youtube, Mail } from 'lucide-react';
+import { CONTACT_EMAIL } from '../utils/contact';
 
 const AboutPage = () => {
     return (
@@ -98,9 +99,9 @@ const AboutPage = () => {
                     </div>
 
                     <div className="mt-8 pt-8 border-t border-gray-800">
-                        <a href="mailto:contact@tentvnews.com" className="inline-flex items-center gap-2 text-gray-300 hover:text-white transition-colors">
+                        <a href={`mailto:${CONTACT_EMAIL}`} className="inline-flex items-center gap-2 text-gray-300 hover:text-white transition-colors">
                             <Mail size={18} />
-                            contact@tentvnews.com
+                            {CONTACT_EMAIL}
                         </a>
                     </div>
                 </div>

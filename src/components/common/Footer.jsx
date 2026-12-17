@@ -21,6 +21,12 @@ const Footer = () => {
                     >
                         About Us
                     </Link>
+                    <Link
+                        to="/contact"
+                        className="text-sm text-gray-500 hover:text-primary-600 transition-colors"
+                    >
+                        Contact us
+                    </Link>
                 </div>
             </div>
         </footer>

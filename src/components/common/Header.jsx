@@ -6,7 +6,7 @@ import LoginModal from '../auth/LoginModal';
 import LanguageSelector from './LanguageSelector';
 import { useTranslation } from '../../hooks/useTranslation';
 import { isCreator, isAdmin } from '../../utils/roles';
-import { Menu, X, User, LogOut, PenTool, LayoutDashboard, FileText, Home, Info } from 'lucide-react';
+import { Menu, X, User, LogOut, PenTool, LayoutDashboard, FileText, Home, Info, Mail } from 'lucide-react';
 
 const Header = () => {
     const { t } = useTranslation();
@@ -50,6 +50,9 @@ const Header = () => {
                         </Link>
                         <Link to="/about" className={`text-sm font-medium transition-colors hover:text-primary-600 ${location.pathname === '/about' ? 'text-primary-600' : 'text-gray-600'}`}>
                             About Us
+                        </Link>
+                        <Link to="/contact" className={`text-sm font-medium transition-colors hover:text-primary-600 ${location.pathname === '/contact' ? 'text-primary-600' : 'text-gray-600'}`}>
+                            Contact us
                         </Link>
                         {isCreator(userProfile?.role) && (
                             <>
@@ -235,6 +238,9 @@ const Header = () => {
                                 )}
                                 <Link to="/about" className="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-700 hover:bg-gray-50 font-medium" onClick={() => setShowMobileMenu(false)}>
                                     <Info size={18} /> About Us
+                                </Link>
+                                <Link to="/contact" className="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-700 hover:bg-gray-50 font-medium" onClick={() => setShowMobileMenu(false)}>
+                                    <Mail size={18} /> Contact us
                                 </Link>
                             </div>
 
