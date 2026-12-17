@@ -1,6 +1,6 @@
 import { Helmet } from 'react-helmet-async';
 import { Mail } from 'lucide-react';
-import { CONTACT_EMAIL } from '../utils/contact';
+import { APP_DEVELOPER, CONTACT_EMAIL } from '../utils/contact';
 
 const ContactPage = () => (
     <div className="min-h-screen bg-gray-50 py-12">
@@ -33,6 +33,7 @@ const ContactPage = () => (
                     <div><dt className="text-sm text-gray-500">Published by</dt><dd>10TV News</dd></div>
                     <div><dt className="text-sm text-gray-500">Founder &amp; CEO</dt><dd>Siva Sankar Chalavadi</dd></div>
                     <div><dt className="text-sm text-gray-500">Editor</dt><dd>Siva Subramanyam CH</dd></div>
+                    <div><dt className="text-sm text-gray-500">App developer</dt><dd>{APP_DEVELOPER}</dd></div>
                 </dl>
             </section>
 
