@@ -1,80 +1,56 @@
-import { validateImageFile, generateUniqueFilename } from '../utils/imageProcessing';
+import { validateImageFile } from '../utils/imageProcessing';
+import { auth } from './firebase';
 
-const AZURE_STORAGE_ACCOUNT = import.meta.env.VITE_AZURE_STORAGE_ACCOUNT_NAME;
-const AZURE_CONTAINER = import.meta.env.VITE_AZURE_STORAGE_CONTAINER;
-const AZURE_SAS_TOKEN = import.meta.env.VITE_AZURE_SAS_TOKEN;
+// Uploads go through the 10TV media service, which checks the person is a signed-in
+// creator or admin and holds the storage key. No storage key is kept on the website.
+const MEDIA_SERVICE = 'https://tentvnews-media.firstacc30.workers.dev';
+const AZURE_STORAGE_ACCOUNT = 'imagestorefortentvnews';
+const AZURE_CONTAINER = 'images';
+const AZURE_BASE = `https://${AZURE_STORAGE_ACCOUNT}.blob.core.windows.net/${AZURE_CONTAINER}`;
+
+const signInToken = async () => {
+    const user = auth.currentUser;
+    if (!user) throw new Error('Please sign in again');
+    return user.getIdToken();
+};
 
 /**
- * Upload image directly to Azure Blob Storage using SAS token
- * No Cloud Functions required - direct client-side upload
+ * Upload a picture. `folder` ending in "/inline" means a picture inside the story,
+ * anything else is the cover picture.
  */
 export const uploadImage = async (file, folder = 'articles', onProgress = null) => {
     try {
-        // Validate file
         const validation = validateImageFile(file);
         if (!validation.isValid) {
             return { success: false, error: validation.errors.join(', ') };
         }
+        const purpose = String(folder).endsWith('/inline') ? 'inline' : 'cover';
+        const type = file.type === 'image/jpg' ? 'image/jpeg' : file.type;
+        const token = await signInToken();
 
-        // Generate unique filename
-        const filename = generateUniqueFilename(file);
-        const blobPath = folder ? `${folder}/${filename}` : filename;
-
-        // Clean SAS token (handle common copy-paste errors)
-        let token = AZURE_SAS_TOKEN || '';
-        if (token.startsWith('?')) token = token.substring(1);
-        if (token.startsWith('sv=sv=')) token = token.substring(3); // Remove duplicate sv=
-
-        // Construct blob URL with SAS token
-        const blobUrl = `https://${AZURE_STORAGE_ACCOUNT}.blob.core.windows.net/${AZURE_CONTAINER}/${blobPath}?${token}`;
-
-        // Upload using XMLHttpRequest for progress tracking
-        const uploadResult = await new Promise((resolve, reject) => {
+        const result = await new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
-
-            // Track upload progress
             if (onProgress) {
                 xhr.upload.addEventListener('progress', (e) => {
-                    if (e.lengthComputable) {
-                        const percentComplete = (e.loaded / e.total) * 100;
-                        onProgress(percentComplete);
-                    }
+                    if (e.lengthComputable) onProgress((e.loaded / e.total) * 100);
                 });
             }
-
             xhr.addEventListener('load', () => {
-                if (xhr.status === 201) {
-                    resolve({ success: true });
-                } else {
-                    reject(new Error(`Upload failed with status ${xhr.status}: ${xhr.statusText}`));
-                }
+                let body = {};
+                try { body = JSON.parse(xhr.responseText || '{}'); } catch { /* not JSON */ }
+                if (xhr.status === 200 && body.url) resolve(body);
+                else reject(new Error(body.error || `Upload failed (${xhr.status})`));
             });
-
-            xhr.addEventListener('error', () => {
-                reject(new Error('Network error during upload'));
-            });
-
-            xhr.open('PUT', blobUrl);
-            xhr.setRequestHeader('x-ms-blob-type', 'BlockBlob');
-            xhr.setRequestHeader('Content-Type', file.type);
+            xhr.addEventListener('error', () => reject(new Error('Network error during upload')));
+            xhr.open('PUT', `${MEDIA_SERVICE}/upload?purpose=${purpose}`);
+            xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+            xhr.setRequestHeader('Content-Type', type);
             xhr.send(file);
         });
 
-        if (!uploadResult.success) {
-            return uploadResult;
-        }
-
-        // Return public URL (without SAS token for security)
-        const publicUrl = `https://${AZURE_STORAGE_ACCOUNT}.blob.core.windows.net/${AZURE_CONTAINER}/${blobPath}`;
-
-        return {
-            success: true,
-            url: publicUrl,
-            blobPath
-        };
-
+        return { success: true, url: result.url, blobPath: result.key };
     } catch (error) {
-        console.error('Azure upload error:', error);
+        console.error('Upload error:', error);
         return { success: false, error: error.message };
     }
 };
@@ -83,7 +59,7 @@ export const uploadImage = async (file, folder = 'articles', onProgress = null) 
  * Get public blob URL
  */
 export const getImageUrl = (blobPath) => {
-    return `https://${AZURE_STORAGE_ACCOUNT}.blob.core.windows.net/${AZURE_CONTAINER}/${blobPath}`;
+    return `${AZURE_BASE}/${blobPath}`;
 };
 
 /**
@@ -104,34 +80,20 @@ export const uploadImageToAzure = async (file, sasUrl, onProgress = null) => {
 };
 
 /**
- * Delete a blob from Azure Storage
+ * Delete a picture (only the person who uploaded it, or an admin, may)
  */
 export const deleteBlob = async (blobPath) => {
     try {
-        // Clean SAS token
-        let token = AZURE_SAS_TOKEN || '';
-        if (token.startsWith('?')) token = token.substring(1);
-        if (token.startsWith('sv=sv=')) token = token.substring(3);
-
-        // Construct delete URL
-        const deleteUrl = `https://${AZURE_STORAGE_ACCOUNT}.blob.core.windows.net/${AZURE_CONTAINER}/${blobPath}?${token}`;
-
-        // Delete using fetch
-        const response = await fetch(deleteUrl, {
-            method: 'DELETE',
-            headers: {
-                'x-ms-blob-type': 'BlockBlob'
-            }
+        const response = await fetch(`${MEDIA_SERVICE}/delete`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${await signInToken()}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: `${AZURE_BASE}/${blobPath}` })
         });
-
-        if (response.ok || response.status === 404) {
-            // 404 means already deleted, which is fine
-            return { success: true };
-        } else {
-            return { success: false, error: `Delete failed with status ${response.status}` };
-        }
+        if (response.ok) return { success: true };
+        const body = await response.json().catch(() => ({}));
+        return { success: false, error: body.error || `Delete failed with status ${response.status}` };
     } catch (error) {
-        console.error('Azure delete error:', error);
+        console.error('Delete error:', error);
         return { success: false, error: error.message };
     }
 };
